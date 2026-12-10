@@ -65,6 +65,7 @@ assessment4004/
 │   ├─ check_complete.py  completeness: every move allowed is generated (catches missed moves)
 │   ├─ play_test.py       whole games against a random bot: wins and elapsed time
 │   ├─ selfplay.py        one bot playing both sides, for eyeballing the process
+│   ├─ league.py          two players, both roles, tournament scoring and a JSON record
 │   └─ bench.py           node rate and search depth at a fixed budget
 │
 ├─ versions/          frozen snapshots
@@ -97,6 +98,7 @@ assessment4004/
 | `check_complete.py` | we do not miss legal moves | no loss, but the search loses a branch | after any move-generation change |
 | `play_test.py` | we beat weak opponents without timing out | no points | after any search change |
 | `selfplay.py` | no obviously broken moves | visible nonsense | a glance after each change |
+| `league.py` | version A is stronger than version B | no evidence for the change, no ablation table | before keeping any tuning change |
 
 `verify_rules` and `check_complete` are complementary: one catches moves we invent, the
 other catches moves we miss. **Run both.**
