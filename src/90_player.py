@@ -1,6 +1,25 @@
 # ============================================================ 90_player
 
 
+# 【对局边界】裁判从固定布局开始，攻方先走。守方第一次收到的是攻方走一招后的棋盘。
+# 预计算所有守方开局，按完整棋盘精确匹配，避免用“相差几格”猜测新局。
+INITIAL_STATE = tuple(
+    '...AAA...'
+    '....A....'
+    '....D....'
+    'A...D...A'
+    'AADDKDDAA'
+    'A...D...A'
+    '....D....'
+    '....A....'
+    '...AAA...'
+)
+DEFENDER_OPENINGS = frozenset(
+    apply_move(INITIAL_STATE, move, ATTACKER)[0]
+    for move in gen_moves(INITIAL_STATE, ATTACKER)
+)
+
+
 class Player:
     """The interface class the framework expects; it only ever calls play_attacker
     and play_defender.
@@ -18,6 +37,7 @@ class Player:
         self.hist = set()
         self.plies = 0
         self.last_state = None
+        self.last_side = None
 
     # ------------------------------------------------------------ game state
     def _start_game(self):
@@ -25,22 +45,21 @@ class Player:
         self.hist = set()
         self.plies = 0
         self.searcher = Searcher()
+        self.last_state = None
+        self.last_side = None
 
-    def _is_new_game(self, state):
-        """The framework may reuse one Player object across games. A new game is
-        inferred from how many squares differ from the board handed back last time.
+    def _is_new_game(self, state, side):
+        """Recognise official game starts, including the defender's first turn.
 
-        A normal move changes 2 to 6 squares (origin, destination, plus at most four
-        captives). A difference outside that range means the game has changed.
+        Custom starting positions require a fresh Player: the board-only interface
+        cannot identify every boundary between arbitrary positions.
         """
-        last = self.last_state
-        if last is None:
+        if self.last_state is None or side != self.last_side:
             return True
-        diff = 0
-        for a, b in zip(state, last):
-            if a != b:
-                diff += 1
-        return not (2 <= diff <= 6)
+        # 同局再次到达相同开局及走子方时，裁判已判重复和棋，不会再调用玩家。
+        if side == ATTACKER:
+            return state == INITIAL_STATE
+        return state in DEFENDER_OPENINGS
 
     def _budget(self):
         """Split the remaining time across the moves still expected.
@@ -73,8 +92,9 @@ class Player:
         except Exception:
             return [[0, 0], [0, 1]]
 
-        if self._is_new_game(state):
+        if self._is_new_game(state, side):
             self._start_game()
+        self.last_side = side
         self.plies += 1
 
         ki = state.index(KING) if KING in state else -1

@@ -165,9 +165,11 @@ does three things only:
 3. returns a legal move no matter what — an exception or an empty search falls back to the
    first move from `gen_moves`.
 
-Because the referee may reuse one `Player` object across games, `_is_new_game` infers a
-fresh game from the number of squares that differ from the last board handed back: a normal
-move changes 2 to 6 squares, anything outside that range restarts the clock and history.
+Because the referee may reuse one `Player` object across games, `_is_new_game` matches
+the official initial board for attackers and every legal first-attacker-move board for
+defenders. A role change also restarts the clock, history, move counter and searcher.
+This uses the official standard start and repetition rules. For custom starting positions,
+create a fresh `Player` for each game because the interface supplies no game identifier.
 
 ---
 
