@@ -105,7 +105,7 @@ other catches moves we miss. **Run both.**
 
 ---
 
-## Known issues
+## Known issues (Only suitable for Windows Computer)
 
 **1. This machine corrupts process memory at random.** Symptoms are occasional
 `TypeError: 'int' object is not iterable` on lines that cannot fail, and sometimes a hard
