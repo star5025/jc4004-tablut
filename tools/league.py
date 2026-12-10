@@ -28,6 +28,13 @@ import os
 import sys
 import time
 
+# A 40-game run takes tens of minutes; without this the pipes buffer everything
+# and the run looks hung.
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+except AttributeError:
+    pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
@@ -190,10 +197,11 @@ def main():
                           _role='defender' if a_is_attacker else 'attacker')
             records.append(mirror)
 
-            if args.verbose:
-                print('seed %2d  A as %-8s -> %-4s  %5.1fs  %3d plies%s'
-                      % (seed, rec['a_role'], rec['result'], rec['seconds'],
-                         rec['plies'], '  FAULT' if rec['faults'] else ''))
+            done = len(records) // 2
+            print('game %2d/%d  seed %2d  A as %-8s -> %-4s  %5.1fs  %3d plies%s'
+                  % (done, 2 * pairs, seed, rec['a_role'], rec['result'],
+                     rec['seconds'], rec['plies'],
+                     '  FAULT' if rec['faults'] else ''), flush=True)
 
     a_stats = summarise(name_a, 'a', [r for r in records if r['_side'] == 'a'])
     b_stats = summarise(name_b, 'b', [r for r in records if r['_side'] == 'b'])
