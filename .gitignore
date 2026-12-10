@@ -18,3 +18,9 @@ __pycache__/
 *.py[cod]
 *.part
 *.log
+
+# ---------- pip scratch directories ----------
+pip-build-tracker-*/
+pip-ephem-wheel-cache-*/
+pip-install-*/
+pip-unpack-*/
