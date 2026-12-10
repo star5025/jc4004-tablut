@@ -6,6 +6,8 @@ class Searcher:
     killer moves and a history heuristic."""
 
     def __init__(self):
+        # 【置换表】只保存 哈希 -> 最佳着法，作为排序提示，不复用分数或分数边界。
+        # 同一棋盘在不同真实历史/搜索路径下，后续可能重复判和，因此分数不一定相同。
         self.tt = {}
         self.nodes = 0
         self.deadline = 0.0
@@ -30,21 +32,9 @@ class Searcher:
             return evaluate(state, ki, na, nd, side)
 
         tt = self.tt
-        ent = tt.get(h)
-        tt_move = -1
-        if ent is not None:
-            d, flag, val, mv = ent
-            tt_move = mv
-            if d >= depth:
-                if flag == 0:
-                    return val
-                if flag == 1:
-                    if val > alpha:
-                        alpha = val
-                elif val < beta:
-                    beta = val
-                if alpha >= beta:
-                    return val
+        # 【安全复用】历史不同也可以先试旧最佳招，但必须按本次历史重新搜索评分。
+        # 下方仅在合法着法列表中匹配提示；缓存不会直接返回结果或收紧 alpha/beta。
+        tt_move = tt.get(h, -1)
 
         moves = gen_moves(state, side)
         if not moves:
@@ -75,7 +65,6 @@ class Searcher:
 
         best = -INF
         best_mv = -1
-        a0 = alpha
         nxt = DEFENDER if side == ATTACKER else ATTACKER
         path = self.path
         ghist = self.game_hist
@@ -101,13 +90,8 @@ class Searcher:
                     hist[mv[0] * CELLS + mv[1]] += depth * depth
                     break
 
-        if best <= a0:
-            flag = 2
-        elif best >= beta:
-            flag = 1
-        else:
-            flag = 0
-        tt[h] = (depth, flag, best, best_mv)
+        # 【着法排序加速】不缓存历史相关分数，也避免复用未经归一化的 WIN-ply 分数。
+        tt[h] = best_mv
         return best
 
     def _root_order(self, state, moves, side, prev):

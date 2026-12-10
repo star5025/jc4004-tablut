@@ -12,7 +12,7 @@ from the seven modules under `src/` and is never edited by hand.
 |---|---|
 | Board | 9×9, four attackers per corner, king and eight defenders in the centre |
 | Rules authority | `Tablut.py`, the official referee, imported and never modified |
-| Search | negamax + alpha-beta, transposition table, killer and history ordering, iterative deepening |
+| Search | negamax + alpha-beta, move-only transposition table, killer and history ordering, iterative deepening |
 | Evaluation | six board features, eight weights, one scoring entry point |
 | Code size | 691 lines / 23 tracked files / ~134 KB repository |
 | Reference performance | ≈260k nodes/s, depth 4–5 within a 1.6 s per-move budget |
@@ -27,6 +27,7 @@ Interpreter: **Python 3.12** (the evaluation environment runs 3.12).
 python build.py                        # assemble Team28.py from src/, print line count and sha1
 python tools/verify_rules.py 300 60    # rule cross-check against the referee
 python tools/check_complete.py 5       # move-generation completeness
+python tools/test_search_history.py    # cached hints respect repetition history
 python tools/play_test.py 4            # whole games against a random opponent
 python tools/selfplay.py 2 20          # one bot playing both sides
 python tools/league.py Team28 v0.1-2026-12-05 --games 20   # both roles, 2-1-0 scoring
@@ -131,12 +132,13 @@ The ordering of the tuple is a contract: append at the end, never insert in the 
 ### `40_search.py` — the search
 
 `Searcher.negamax` is the recursive core. At each node it checks the terminal condition,
-consults the transposition table (exact / lower / upper bound, usable when the stored depth
-is at least the requested one), generates moves, orders them, and recurses with a negated
-window.
+consults the transposition table for a move-ordering hint, generates moves, orders them,
+and recurses with a negated window. The table stores moves only, not scores or bounds:
+repetition history can change a position's value, so each visit is scored using its
+current game history and search path. This trades some search speed for correctness.
 
 Move ordering, in priority order: transposition-table move, two killer moves per ply, then
-capture count combined with a history heuristic. Entry into a repetition is scored 0 rather
+adjacent-enemy count combined with a history heuristic (not an exact capture count). Entry into a repetition is scored 0 rather
 than searched, so the engine weighs a draw by itself — it avoids repetition when ahead and
 seeks it when behind.
 
@@ -233,3 +235,11 @@ python tools/play_test.py 20          # no losses, no timeouts
 ---
 
 
+
+## Search-cache fix (2026-12-11)
+
+The transposition table now keeps only a best-move hint. It never reuses a score or
+alpha-beta bound across different repetition histories. The earlier reference speed
+and depth numbers predate this fix and need re-measuring. Run
+`python tools/test_search_history.py` for fixed-depth regression checks covering
+real-history changes and search-path changes with a warm cache.
