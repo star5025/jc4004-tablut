@@ -1,6 +1,10 @@
 # ============================================================ 40_search
 
 
+class SearchTimeout(TimeoutError):
+    """Internal signal that the search exhausted its time or node budget."""
+
+
 class Searcher:
     """Iterative-deepening negamax with alpha-beta, a transposition table,
     killer moves and a history heuristic."""
@@ -21,7 +25,7 @@ class Searcher:
         self.nodes += 1
         if not (self.nodes & 127):
             if time.perf_counter() > self.deadline or self.nodes > NODE_LIMIT:
-                raise TimeoutError
+                raise SearchTimeout
             if len(self.tt) > TT_LIMIT:
                 self.tt.clear()
 
@@ -79,8 +83,11 @@ class Searcher:
                 val = 0
             else:
                 path.add(ch)
-                val = -self.negamax(child, depth - 1, -beta, -alpha, nxt, cki, cna, cnd, ch, ply + 1)
-                path.discard(ch)
+                # 【异常恢复】超时或错误退出递归时也移除假想局面，避免残留路径污染。
+                try:
+                    val = -self.negamax(child, depth - 1, -beta, -alpha, nxt, cki, cna, cnd, ch, ply + 1)
+                finally:
+                    path.discard(ch)
 
             if val > best:
                 best = val
@@ -148,14 +155,17 @@ class Searcher:
                         val = 0
                     else:
                         self.path.add(ch)
-                        val = -self.negamax(child, depth - 1, -beta, -alpha, nxt, cki, cna, cnd, ch, 1)
-                        self.path.discard(ch)
+                        try:
+                            val = -self.negamax(child, depth - 1, -beta, -alpha, nxt, cki, cna, cnd, ch, 1)
+                        finally:
+                            self.path.discard(ch)
                     if cur_best is None or val > cur_val:
                         cur_val = val
                         cur_best = mv
                     if val > alpha:
                         alpha = val
-            except TimeoutError:
+            # 只处理本搜索器主动发出的预算中断，其他故障交给 Player 记录并兜底。
+            except SearchTimeout:
                 break
 
             best_move = cur_best

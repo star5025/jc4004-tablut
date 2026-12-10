@@ -164,8 +164,15 @@ does three things only:
    expected and capping the search budget for any single move at 1.6 s. Preparation time
    is deducted before budgeting. When usable time above the reserve is at most 0.25 s,
    it skips search and returns a legal fallback move. Timing uses `time.perf_counter()`;
-3. returns a legal move no matter what — an exception or an empty search falls back to the
-   first move from `gen_moves`.
+3. prepares a legal fallback before search and validates the returned move. Unexpected
+   search errors produce a traceback on stderr, increment `Player.search_errors`, and
+   update `Player.last_search_error`. The failed searcher is replaced while game history
+   and remaining time are retained. Invalid input boards are reported and raised.
+
+Normal budget exhaustion uses `SearchTimeout` and returns the last completed iteration.
+Search paths are cleaned during exception unwinding. Other exceptions, including an
+unexpected `TimeoutError`, reach the diagnostic fallback. Error counters reset each game.
+Run `python tools/test_player_errors.py` for fault-injection regression checks.
 
 Because the referee may reuse one `Player` object across games, `_is_new_game` matches
 the official initial board for attackers and every legal first-attacker-move board for

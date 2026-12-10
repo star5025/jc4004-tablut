@@ -19,6 +19,8 @@ Standard library only. No external packages.
 
 import time
 import random
+import sys
+import traceback
 
 # ============================================================ 00_header
 VERSION = "v1.0"

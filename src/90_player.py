@@ -27,7 +27,7 @@ class Player:
     Exactly three things live here, and nothing else:
       1. convert the framework's 9x9 list to a flat tuple, and a move back to the framework form
       2. keep the 60-second per-game budget under control
-      3. return a legal move no matter what (exception, timeout, failed search)
+      3. diagnose search failures and return a legal fallback on valid boards
     Rules, search and evaluation decisions all sit below this layer.
     """
 
@@ -38,6 +38,8 @@ class Player:
         self.plies = 0
         self.last_state = None
         self.last_side = None
+        self.search_errors = 0
+        self.last_search_error = None
 
     # ------------------------------------------------------------ game state
     def _start_game(self):
@@ -47,6 +49,8 @@ class Player:
         self.searcher = Searcher()
         self.last_state = None
         self.last_side = None
+        self.search_errors = 0
+        self.last_search_error = None
 
     def _is_new_game(self, state, side):
         """Recognise official game starts, including the defender's first turn.
@@ -82,9 +86,16 @@ class Player:
         t0 = time.perf_counter()
 
         try:
+            if len(board) != SIZE or any(len(row) != SIZE for row in board):
+                raise ValueError('Expected a 9x9 board')
             state = tuple(ch for row in board for ch in row)
+            if any(piece not in CODE for piece in state):
+                raise ValueError('Board contains an unknown piece code')
         except Exception:
-            return [[0, 0], [0, 1]]
+            # 输入损坏时无法保证合法着法，输出具体原因并保留异常供调用者定位。
+            print('[Tablut] invalid board, side=%s' % side, file=sys.stderr)
+            traceback.print_exc()
+            raise
 
         if self._is_new_game(state, side):
             self._start_game()
@@ -97,19 +108,27 @@ class Player:
         h = zobrist_of(state, side)
         self.hist.add(h)
 
-        mv = None
+        # 【容错】先准备合法招。搜索失败、空结果或非法结果都可以使用同一份兜底。
+        legal = gen_moves(state, side)
+        mv = legal[0] if legal else None
         budget = self._budget(time.perf_counter() - t0)
         # 【低余量兜底】保留时间用于返回合法着法，避免继续消耗固定搜索预算。
-        if budget > 0:
+        if budget > 0 and legal:
             try:
-                mv, _depth = self.searcher.search(state, side, ki, na, nd, h,
-                                                   budget, self.hist)
-            except Exception:
-                mv = None
-
-        if mv is None:
-            legal = gen_moves(state, side)
-            mv = legal[0] if legal else None
+                candidate, _depth = self.searcher.search(state, side, ki, na, nd, h,
+                                                          budget, self.hist)
+                if candidate not in legal:
+                    raise ValueError('Search returned an illegal move: %r' % (candidate,))
+                mv = candidate
+            except Exception as error:
+                # 【故障诊断】stderr 保留调用栈，计数便于测试发现“悄悄一直用兜底”的情况。
+                self.search_errors += 1
+                self.last_search_error = '%s: %s' % (type(error).__name__, error)
+                print('[Tablut] search failed, side=%s, own_move=%d; using legal fallback'
+                      % (side, self.plies), file=sys.stderr)
+                traceback.print_exc()
+                # 丢弃可能被异常中断的搜索缓存，下一手使用干净的搜索器；本局历史和时钟保留。
+                self.searcher = Searcher()
 
         if mv is None:
             self.last_state = state
