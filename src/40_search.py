@@ -20,7 +20,7 @@ class Searcher:
     def negamax(self, state, depth, alpha, beta, side, ki, na, nd, h, ply):
         self.nodes += 1
         if not (self.nodes & 127):
-            if time.time() > self.deadline or self.nodes > NODE_LIMIT:
+            if time.perf_counter() > self.deadline or self.nodes > NODE_LIMIT:
                 raise TimeoutError
             if len(self.tt) > TT_LIMIT:
                 self.tt.clear()
@@ -118,7 +118,7 @@ class Searcher:
     # ------------------------------------------------------------ public
     def search(self, state, side, ki, na, nd, h, budget, game_hist):
         """Return (best_move, depth_completed). On timeout, the last finished depth is returned."""
-        self.deadline = time.time() + budget
+        self.deadline = time.perf_counter() + budget
         self.nodes = 0
         self.path = set()
         self.game_hist = game_hist

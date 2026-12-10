@@ -161,7 +161,9 @@ does three things only:
 
 1. converts the referee's 9×9 list into the flat tuple and a move back into `[[r, c], [r, c]]`;
 2. keeps the 60-second game clock, dividing the usable remainder across the moves still
-   expected and capping any single move at 1.6 s;
+   expected and capping the search budget for any single move at 1.6 s. Preparation time
+   is deducted before budgeting. When usable time above the reserve is at most 0.25 s,
+   it skips search and returns a legal fallback move. Timing uses `time.perf_counter()`;
 3. returns a legal move no matter what — an exception or an empty search falls back to the
    first move from `gen_moves`.
 
@@ -170,6 +172,11 @@ the official initial board for attackers and every legal first-attacker-move boa
 defenders. A role change also restarts the clock, history, move counter and searcher.
 This uses the official standard start and repetition rules. For custom starting positions,
 create a fresh `Player` for each game because the interface supplies no game identifier.
+
+The expected game length is provisionally 55 own moves. A TODO in `_budget()` tracks
+calibration using varied opponents, both roles and the full 60-second budget, including
+long-game percentiles. The fixed search-time minimum has been removed so budgets can
+shrink with available time. Legal-move fallback still consumes a small amount of time.
 
 ---
 

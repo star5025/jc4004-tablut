@@ -61,31 +61,25 @@ class Player:
             return state == INITIAL_STATE
         return state in DEFENDER_OPENINGS
 
-    def _budget(self):
-        """Split the remaining time across the moves still expected.
+    def _budget(self, elapsed=0.0):
+        """Divide usable game time over expected remaining own moves.
 
-        Units matter here: self.plies counts our own moves, not rounds. A measured
-        game is about 30 rounds, i.e. about 30 moves for us (60 moves for both sides),
-        so the 55 below overestimates by roughly 1.8x and each move spends only about
-        half of the time budget it could. The constant needs re-measuring on a stable
-        machine; do not tune it on this one.
+        elapsed includes preparation already spent during the current call.
+        A zero budget requests the legal-move fallback without starting a search.
         """
-        usable = self.remaining - SAFETY
+        usable = self.remaining - elapsed - SAFETY
         if usable <= 0.25:
-            return 0.05
-        moves_left = 55 - self.plies
-        if moves_left < 4:
-            moves_left = 4
-        b = usable / moves_left
-        if b > 1.6:
-            b = 1.6
-        if b < 0.06:
-            b = 0.06
-        return b
+            return 0.0
+        # TODO：用正式60秒预算、多种对手、交换攻守的对局统计校准55。
+        # 记录每方步数的均值及长局分位数；这里只数己方步数，不是双方合计步数或搜索深度。
+        expected_own_moves = 55
+        moves_left = max(4, expected_own_moves - self.plies)
+        # 【时间安全】预算随可用时间缩小，不设置固定的最低搜索时长。
+        return min(1.6, usable / moves_left)
 
     # ------------------------------------------------------------ main path
     def _play(self, board, side):
-        t0 = time.time()
+        t0 = time.perf_counter()
 
         try:
             state = tuple(ch for row in board for ch in row)
@@ -104,11 +98,14 @@ class Player:
         self.hist.add(h)
 
         mv = None
-        try:
-            mv, _depth = self.searcher.search(state, side, ki, na, nd, h,
-                                               self._budget(), self.hist)
-        except Exception:
-            mv = None
+        budget = self._budget(time.perf_counter() - t0)
+        # 【低余量兜底】保留时间用于返回合法着法，避免继续消耗固定搜索预算。
+        if budget > 0:
+            try:
+                mv, _depth = self.searcher.search(state, side, ki, na, nd, h,
+                                                   budget, self.hist)
+            except Exception:
+                mv = None
 
         if mv is None:
             legal = gen_moves(state, side)
@@ -116,17 +113,15 @@ class Player:
 
         if mv is None:
             self.last_state = state
-            self.remaining -= (time.time() - t0)
+            self.remaining = max(0.0, self.remaining - (time.perf_counter() - t0))
             return [[0, 0], [0, 0]]
 
         child, _, _, _, ch = apply_move_full(state, mv, side, ki, na, nd, h)
         self.hist.add(ch)
         self.last_state = child
-        self.remaining -= (time.time() - t0)
-
-        if self.remaining < 0:
-            self.remaining = 0.0
-        return state_to_move(mv)
+        result = state_to_move(mv)
+        self.remaining = max(0.0, self.remaining - (time.perf_counter() - t0))
+        return result
 
     def play_attacker(self, board):
         return self._play(board, ATTACKER)
