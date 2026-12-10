@@ -67,6 +67,8 @@ assessment4004/
 │   ├─ selfplay.py        one bot playing both sides, for eyeballing the process
 │   └─ bench.py           node rate and search depth at a fixed budget
 │
+├─ versions/          frozen snapshots
+│   └─ v0.1-2026-12-05.py    the previous single-file implementation, rollback point
 ├─ docs/              internal planning and issue notes
 └─ archive/           superseded scripts, kept for reference, not built
 ```
