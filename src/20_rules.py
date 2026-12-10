@@ -1,6 +1,24 @@
 # ============================================================ 20_rules
 
 
+def has_legal_move(state, side):
+    """Check for any legal move without allocating the full move list."""
+    # 【叶节点判和】找到一招即可返回，减少每个叶节点检查终局的开销。
+    # 与 gen_moves 相同：空王座可穿过，但不能落在上面。
+    pieces = 'A' if side == ATTACKER else 'DK'
+    for square, piece in enumerate(state):
+        if piece not in pieces:
+            continue
+        for line in RAYS[square]:
+            for target in line:
+                value = state[target]
+                if value == EMPTY:
+                    return True
+                if value != CASTLE:
+                    break
+    return False
+
+
 def gen_moves(state, side):
     """Generate every legal move for one side as a list of (from_index, to_index).
 

@@ -29,6 +29,10 @@ class Searcher:
         if tv is not None:
             return tv
         if depth <= 0:
+            # 【终局优先】深度耗尽也要识别无合法着法的和棋，然后才估计未结束的局面。
+            # 只检查是否存在一招，避免为叶节点构造全部着法；已发生的胜负仍优先。
+            if not has_legal_move(state, side):
+                return 0
             return evaluate(state, ki, na, nd, side)
 
         tt = self.tt
