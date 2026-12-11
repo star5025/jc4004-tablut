@@ -105,6 +105,53 @@ class PlayerLifecycleTests(unittest.TestCase):
                 self.assertIn(-1, player.hist)
                 self.assertLessEqual(player.remaining, 12.0)
 
+    def test_different_defender_opening_reached_in_same_game_keeps_state(self):
+        # A moves one piece, D moves and returns a piece, A moves another piece
+        # and returns the first. The resulting board is a DIFFERENT possible
+        # defender opening, but has never occurred in this ongoing game.
+        referee = Tablut()
+        referee.past_positions = [referee.compute_zobrist_hash(True)]
+        player = bot.Player()
+        sequence = [(3, 2), (22, 21), (5, 6), (21, 22), (2, 3)]
+        for ply, move in enumerate(sequence):
+            if ply % 2:
+                with patch.object(bot.Searcher, 'search', return_value=(move, 1)):
+                    returned = player.play_defender(referee.board)
+                self.assertEqual(returned, bot.state_to_move(move))
+            self.assertTrue(referee.make_move(ply % 2 == 0, bot.state_to_move(move)))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertFalse(referee.check_if_game_over(ply % 2 != 0))
+        state = bot.board_to_state(referee.board)
+        self.assertIn(state, bot.DEFENDER_OPENINGS)
+        self.assertNotIn(bot.zobrist_of(state, 'D'), player.hist)
+        previous = self.mark_previous_game(player)
+        history = player.hist.copy()
+        with patch.object(bot.Searcher, 'search', return_value=((22, 21), 1)):
+            move = player.play_defender(referee.board)
+        self.assertTrue(referee.make_move(False, move))
+        self.assertIs(player.searcher, previous)
+        self.assertEqual(player.plies, 3)
+        self.assertLessEqual(player.remaining, 12.0)
+        self.assertTrue(history.issubset(player.hist))
+
+    def test_defender_search_sees_initial_attacker_history(self):
+        player = bot.Player()
+        state, _ = bot.apply_move(self.opening, bot.gen_moves(self.opening, 'A')[0], 'A')
+        initial_hash = bot.zobrist_of(self.opening, 'A')
+        observed = []
+
+        def inspect_history(searcher, state, side, ki, na, nd, h, budget, history):
+            observed.append((h, history.copy()))
+            return bot.gen_moves(state, side)[0], 1
+
+        with patch.object(bot.Searcher, 'search', inspect_history):
+            player.play_defender(board(state))
+        self.assertEqual(len(observed), 1)
+        self.assertIn(initial_hash, observed[0][1])
+        self.assertIn(observed[0][0], observed[0][1])
+        self.assertIn(initial_hash, player.hist)
+        self.assertEqual(player.search_errors, 0)
+
     def test_role_change_resets_even_for_nonopening_board(self):
         player = bot.Player()
         player.play_attacker(board(self.opening))

@@ -189,9 +189,16 @@ Run `python tools/test_player_errors.py` for fault-injection regression checks.
 
 Because the referee may reuse one `Player` object across games, `_is_new_game` matches
 the official initial board for attackers and every legal first-attacker-move board for
-defenders. A role change also restarts the clock, history, move counter and searcher.
-This uses the official standard start and repetition rules. For custom starting positions,
-create a fresh `Player` for each game because the interface supplies no game identifier.
+defenders. A defender opening candidate is first checked against the stored post-move
+board: a legal attacker move that produces the candidate preserves the current game.
+An already-seen defender state or a previously won game cannot be an ongoing official
+continuation. A role change also restarts the clock, history, move counter and searcher.
+Recognised standard starts seed the initial attacker position into search history,
+including before the defender's first search.
+
+The board-only interface has no game identifier. If a new game is indistinguishable
+from a legal continuation, the bot conservatively retains its clock and history.
+Test harnesses should create fresh players each game, including for custom positions.
 
 The expected game length is provisionally 55 own moves. A TODO in `_budget()` tracks
 calibration using varied opponents, both roles and the full 60-second budget, including

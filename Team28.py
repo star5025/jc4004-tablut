@@ -643,7 +643,7 @@ def is_repetition(h, game_hist, path):
 
 
 # 【对局边界】裁判从固定布局开始，攻方先走。守方第一次收到的是攻方走一招后的棋盘。
-# 预计算所有守方开局，按完整棋盘精确匹配，避免用“相差几格”猜测新局。
+# 预计算守方候选开局；候选局面也可能在同局首次出现，重置前必须验证合法衔接。
 INITIAL_STATE = tuple(
     '...AAA...'
     '....A....'
@@ -694,17 +694,29 @@ class Player:
         self.last_search_error = None
 
     def _is_new_game(self, state, side):
-        """Recognise official game starts, including the defender's first turn.
+        """Recognise starts while prioritising legal same-game continuations.
 
         Custom starting positions require a fresh Player: the board-only interface
-        cannot identify every boundary between arbitrary positions.
+        cannot identify every game boundary. An ambiguous legal continuation keeps
+        the current clock and history instead of granting a fresh time budget.
         """
         if self.last_state is None or side != self.last_side:
             return True
-        # 同局再次到达相同开局及走子方时，裁判已判重复和棋，不会再调用玩家。
+        # 标准初始棋盘在本局一定已出现；攻方再次收到它意味着一局已结束。
         if side == ATTACKER:
             return state == INITIAL_STATE
-        return state in DEFENDER_OPENINGS
+        if state not in DEFENDER_OPENINGS:
+            return False
+        # 本局已出现过的同方局面会被裁判判和；上一手已获胜的局面也无法继续。
+        if zobrist_of(state, side) in self.hist or game_result(self.last_state, ATTACKER) is not None:
+            return True
+        # 【守方连续性】只在疑似开局时检查：当前盘面能否由上一手之后的盘面，
+        # 经攻方一步合法走棋（含吃子）得到？能衔接就保留本局时间和历史。
+        for move in gen_moves(self.last_state, ATTACKER):
+            child, _alive = apply_move(self.last_state, move, ATTACKER)
+            if child == state:
+                return False
+        return True
 
     def _budget(self, elapsed=0.0):
         """Divide usable game time over expected remaining own moves.
@@ -740,6 +752,10 @@ class Player:
 
         if self._is_new_game(state, side):
             self._start_game()
+            # 【初始历史】守方第一次接手时，攻方初始局面已经被裁判计入重复历史。
+            # 仅在识别为标准开局时补入，任意自定义残局无法据此推断此前历史。
+            if state == INITIAL_STATE or (side == DEFENDER and state in DEFENDER_OPENINGS):
+                self.hist.add(zobrist_of(INITIAL_STATE, ATTACKER))
         self.last_side = side
         self.plies += 1
 
