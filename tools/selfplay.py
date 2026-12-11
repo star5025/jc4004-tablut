@@ -6,6 +6,7 @@ Usage: python tools\\selfplay.py [games] [seconds per side per game]
 
 Games defaults to 1, so a bare run prints a single line; pass a count to get a summary.
 The time limit is per side per game, default 20 s; lower it to watch several games quickly.
+The same limit configures both the bot's own budget and the referee's clock.
 This is a look at the process, not a strength measurement: strength comes from two
 different versions playing each other, see league.
 """
@@ -17,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 from Tablut import Tablut
+import Tablut as framework
 import Team28 as bot
 
 
@@ -25,6 +27,8 @@ def main():
     limit = float(sys.argv[2]) if len(sys.argv) > 2 else 20.0
 
     bot.TIME_LIMIT = limit
+    # 【时限同步】裁判独立计时，使用与 bot 相同的每方每局额度。
+    framework.TIME_BUDGET = limit
     tally = {'A': 0, 'D': 0, 'draw': 0}
 
     for i in range(games):
