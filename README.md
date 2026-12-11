@@ -261,6 +261,34 @@ with side and source (`opening` or `bot`), result and elapsed time. Captured std
 included when present. Recorded moves include an error field if a bot raises. Compare
 results against `--opening-plies 0` as well, since the course tournament starts normally.
 
+League JSON schema version 2 also includes experiment metadata and per-player metrics.
+The experiment stores Python and OS information, SHA-256 hashes of both player files,
+the referee, opening rules and league script, effective time/search settings, evaluation
+weights, seeds and requested game count. Hashes identify the files used for the run.
+Windows environment capture uses lightweight system interfaces without a WMI query.
+
+Each game's `players.a` and `players.b` hold role, callback seconds, bot-controlled
+seconds, scripted-opening seconds, move counts, observed search fallbacks and attributed
+faults. Time is measured with `perf_counter()` within each callback, including recording
+and diagnostics, so it can differ slightly from the referee's external clock. Referee
+timeouts remain authoritative. Summaries include own mean/max time, own mean/p90/max
+bot moves, role-specific points and separate timeout/illegal-move/exception counts.
+Move-count p90 uses the nearest-rank definition and excludes scripted opening moves.
+
+Search fallbacks use each player's diagnostic counter and captured stderr. A version
+that exposes neither cannot be fully monitored; `fallback_tracking_complete=false`
+marks its observed count as a lower bound. Referee faults are assigned once to the
+responsible player. A failure inside the referee is recorded as `result="error"`, excluded
+from win/draw/loss counts and reported separately. Unsupported move objects retain a
+`move_repr` string for inspection when a JSON move representation is unavailable.
+
+When `--json` is set, completed games are checkpointed atomically after every match.
+`completed_games` shows how much of `experiment.scheduled_games` is available if a run
+is interrupted. A failed file replacement preserves the previous checkpoint. Use `-v`
+for per-game player times and diagnostics. Exit codes are 0 when A's points are at least
+B's, 1 when A scores fewer points, and 2 when a referee error makes a run incomplete.
+Run `python -m unittest discover -s tools -p 'test_league*.py'` for league regression tests.
+
 `check_complete.py` uses its own random-number generator, unaffected by the referee's
 global seed reset. It generates distinct boards through legal play, alternates attacker
 and defender checks, and discards terminal or repeated setup positions. The default
