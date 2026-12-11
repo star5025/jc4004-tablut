@@ -32,6 +32,7 @@ python tools/test_search_history.py    # cached hints respect repetition history
 python tools/play_test.py 4            # whole games against a random opponent
 python tools/selfplay.py 2 20          # one bot playing both sides
 python tools/league.py Team28 v0.1-2026-12-05 --games 20   # both roles, 2-1-0 scoring
+python tools/league.py Team28 v0.1-2026-12-05 --games 20 --seed 7 --opening-plies 4 --json league-results.json
 python tools/bench.py 1.0 8            # node rate and reached depth
 ```
 
@@ -233,6 +234,25 @@ one side is measured on both.
 other catches moves we miss. Run both. `league.py` plays every seed twice with the roles
 swapped, because a bot that only looks good as the attacker is not actually good, and
 scores 2 for a win, 1 for a draw, 0 for a loss, matching the assignment.
+
+League openings default to 4 random legal moves in total, two per side. `--opening-plies`
+accepts nonnegative even values, including 0 for the standard start and 8 for longer
+prefixes. `--seed` selects the first seed, then increments it for each pair. A local RNG
+generates the prefix once and the same prefix is played with the bot roles swapped.
+Terminal prefixes are rejected, and different pairs use distinct boards when the prefix
+length is positive. With unchanged code, seeds and parameters reproduce the openings.
+
+The test harness plays the scripted prefix through the official referee before handing
+decisions to the bots. Referee history includes the initial board and every prefix move,
+so repetition draws remain valid. Bot instances are fresh and receive the current board
+through their existing interface. Bots with board-only inputs build their own search
+history from their first controlled turn. The bots' 60-second clocks include the small
+cost of returning scripted moves, but no bot search runs during the prefix.
+
+`--json` saves one record per game, including seed, full opening, every attempted move
+with side and source (`opening` or `bot`), result and elapsed time. Captured stderr is
+included when present. Recorded moves include an error field if a bot raises. Compare
+results against `--opening-plies 0` as well, since the course tournament starts normally.
 
 `check_complete.py` uses its own random-number generator, unaffected by the referee's
 global seed reset. It generates distinct boards through legal play, alternates attacker

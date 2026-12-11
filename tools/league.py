@@ -3,7 +3,8 @@
 the course scores its tournament.
 
 Usage
-    python tools/league.py A B [--games N] [--budget SEC] [--json FILE] [-v]
+    python tools/league.py A B [--games N] [--seed 0] [--opening-plies 4]
+                              [--budget SEC] [--json FILE] [-v]
 
 Player specs
     Team28                       module in the project root
@@ -21,10 +22,12 @@ it expects to have left, so shrinking the clock changes the two very differently
 """
 import argparse
 import contextlib
+import copy
 import importlib.util
 import io
 import json
 import os
+import random
 import sys
 import time
 
@@ -40,6 +43,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
 from Tablut import Tablut  # noqa: E402  (needs ROOT on the path first)
+import Team28 as rules  # legal opening moves, checked by the official referee
 
 FAULT_MARKERS = ('exceeded time limit', 'Illegal move', 'Exception caught')
 
@@ -87,16 +91,90 @@ def apply_budget(module, seconds):
         module.SAFETY = max(0.25, 0.1 * float(seconds))
 
 
-def play_game(mod_a, mod_b, a_is_attacker, seed):
+def generate_opening(seed, plies=4, used_boards=None):
+    """Generate an ongoing legal opening with a local, reproducible RNG."""
+    if plies < 0 or plies % 2:
+        raise ValueError('opening plies must be a nonnegative even number')
+    rng = random.Random(seed)
+    for _ in range(100):
+        game = Tablut()
+        game.past_positions = [game.compute_zobrist_hash(True)]
+        opening = []
+        for ply in range(plies):
+            side = 'A' if ply % 2 == 0 else 'D'
+            state = rules.board_to_state(game.board)
+            moves = rules.gen_moves(state, side)
+            if not moves:
+                break
+            move = rules.state_to_move(rng.choice(moves))
+            if not game.make_move(side == 'A', move):
+                raise AssertionError('Illegal generated opening move')
+            opening.append(move)
+            with contextlib.redirect_stdout(io.StringIO()):
+                finished = game.check_if_game_over(side == 'D')
+            if finished:
+                break
+        else:
+            state = rules.board_to_state(game.board)
+            if plies and used_boards is not None and state in used_boards:
+                continue
+            if used_boards is not None:
+                used_boards.add(state)
+            return opening
+    raise RuntimeError('Could not generate a distinct nonterminal opening; reduce --opening-plies')
+
+
+class RecordedPlayer:
+    """Play a scripted prefix, then delegate to the bot and record its attempts."""
+
+    def __init__(self, player, game, opening, turns):
+        self.player = player
+        self.game = game
+        self.opening = opening
+        self.turns = turns
+
+    def _play(self, board, side):
+        ply = self.game.rounds_played
+        source = 'opening' if ply < len(self.opening) else 'bot'
+        turn = {'ply': ply + 1, 'side': side, 'source': source}
+        self.turns.append(turn)
+        try:
+            if source == 'opening':
+                move = copy.deepcopy(self.opening[ply])
+            elif side == 'A':
+                move = self.player.play_attacker(board)
+            else:
+                move = self.player.play_defender(board)
+        except Exception as error:
+            turn['error'] = '%s: %s' % (type(error).__name__, error)
+            raise
+        turn['move'] = copy.deepcopy(move)
+        return move
+
+    def play_attacker(self, board):
+        return self._play(board, 'A')
+
+    def play_defender(self, board):
+        return self._play(board, 'D')
+
+
+def play_game(mod_a, mod_b, a_is_attacker, seed, opening=None, opening_plies=4):
     """One game. Returns a record; the framework's own prints are captured so
     that a 40-game run does not bury the table in per-move output."""
+    if opening is None:
+        opening = generate_opening(seed, opening_plies)
     game = Tablut()
     pa, pb = mod_a.Player(), mod_b.Player()
-    attacker, defender = (pa, pb) if a_is_attacker else (pb, pa)
+    turns = []
+    wrapped_a = RecordedPlayer(pa, game, opening, turns)
+    wrapped_b = RecordedPlayer(pb, game, opening, turns)
+    attacker, defender = (wrapped_a, wrapped_b) if a_is_attacker else (wrapped_b, wrapped_a)
 
     log = io.StringIO()
+    errors = io.StringIO()
     started = time.time()
-    with contextlib.redirect_stdout(log):
+    # 从初始布局执行全部预走，裁判的重复历史连续保留，不在中途调用 play 重置它。
+    with contextlib.redirect_stdout(log), contextlib.redirect_stderr(errors):
         game.play(attacker, defender)
     elapsed = time.time() - started
 
@@ -113,6 +191,9 @@ def play_game(mod_a, mod_b, a_is_attacker, seed):
 
     record = {
         'seed': seed,
+        'opening_plies': len(opening),
+        'opening': copy.deepcopy(opening),
+        'moves': turns,
         'a_role': 'attacker' if a_is_attacker else 'defender',
         'result': result,
         'plies': game.rounds_played,
@@ -121,6 +202,9 @@ def play_game(mod_a, mod_b, a_is_attacker, seed):
     }
     if faults:
         record['log_tail'] = text.strip().splitlines()[-3:]
+    if errors.getvalue():
+        record['stderr'] = errors.getvalue()
+        record['search_fallbacks'] = errors.getvalue().count('[Tablut] search failed')
     return record
 
 
@@ -162,10 +246,18 @@ def main():
                     help='total games (rounded up to an even number); default 20')
     ap.add_argument('--budget', type=float, default=None,
                     help='per-side clock in seconds; omit to use each player\'s own 60 s')
+    ap.add_argument('--seed', type=int, default=0,
+                    help='first opening seed; incremented for each pair, default 0')
+    ap.add_argument('--opening-plies', type=int, default=4,
+                    help='random setup moves, both sides combined; even, default 4; 0 for standard start')
     ap.add_argument('--json', dest='json_path', default=None,
                     help='also write the full record set to this file')
     ap.add_argument('-v', '--verbose', action='store_true', help='print every game')
     args = ap.parse_args()
+    if args.games < 1:
+        ap.error('--games must be positive')
+    if args.opening_plies < 0 or args.opening_plies % 2:
+        ap.error('--opening-plies must be a nonnegative even number')
 
     path_a, path_b = resolve(args.a), resolve(args.b)
     name_a = _label(args.a)
@@ -182,13 +274,16 @@ def main():
     pairs = (args.games + 1) // 2
     print('A = %s (%s)' % (name_a, path_a))
     print('B = %s (%s)' % (name_b, path_b))
-    print('%d games = %d seeds x (A attacks, B attacks)\n' % (2 * pairs, pairs))
+    print('%d games = %d seeds x (A attacks, B attacks); opening=%d plies\n'
+          % (2 * pairs, pairs, args.opening_plies))
 
     records = []
     started = time.time()
-    for seed in range(pairs):
+    used_boards = set()
+    for seed in range(args.seed, args.seed + pairs):
+        opening = generate_opening(seed, args.opening_plies, used_boards)
         for a_is_attacker in (True, False):
-            rec = play_game(mod_a, mod_b, a_is_attacker, seed)
+            rec = play_game(mod_a, mod_b, a_is_attacker, seed, opening=opening)
             rec['_side'] = 'a'
             rec['_role'] = rec['a_role']
             records.append(rec)
@@ -226,7 +321,7 @@ def main():
         with open(args.json_path, 'w', encoding='utf-8') as fh:
             json.dump({'a': a_stats, 'b': b_stats,
                        'games': [{k: v for k, v in r.items() if not k.startswith('_')}
-                                 for r in records]}, fh, indent=1)
+                                 for r in records if r['_side'] == 'a']}, fh, indent=1)
         print('wrote %s' % args.json_path)
 
     return 0 if a_stats['points'] >= b_stats['points'] else 1
