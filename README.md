@@ -26,7 +26,8 @@ Interpreter: **Python 3.12** (the evaluation environment runs 3.12).
 ```
 python build.py                        # assemble Team28.py from src/, print line count and sha1
 python tools/verify_rules.py 300 60    # rule cross-check against the referee
-python tools/check_complete.py 5       # move-generation completeness
+python tools/check_complete.py 5       # five distinct boards; reproducible seed 7
+python tools/check_complete.py 5 --seed 42 --max-plies 60  # another sample set
 python tools/test_search_history.py    # cached hints respect repetition history
 python tools/play_test.py 4            # whole games against a random opponent
 python tools/selfplay.py 2 20          # one bot playing both sides
@@ -232,6 +233,13 @@ one side is measured on both.
 other catches moves we miss. Run both. `league.py` plays every seed twice with the roles
 swapped, because a bot that only looks good as the attacker is not actually good, and
 scores 2 for a win, 1 for a draw, 0 for a loss, matching the assignment.
+
+`check_complete.py` uses its own random-number generator, unaffected by the referee's
+global seed reset. It generates distinct boards through legal play, alternates attacker
+and defender checks, and discards terminal or repeated setup positions. The default
+`--seed 7` reproduces the same sample set with the same code. Choose another seed for
+additional boards. `--max-plies` limits setup moves by both sides combined (default 25).
+Each result prints the side, setup length and board identifier so coverage is visible.
 
 ---
 
