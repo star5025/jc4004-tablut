@@ -159,6 +159,37 @@ def apply_move(state, mv, side):
     return ns, nki >= 0
 
 
+def can_capture_king(state, ki):
+    """Whether an attacker has a legal move that captures the king immediately."""
+    if ki < 0:
+        return False
+    row, col = divmod(ki, SIZE)
+    if row in (0, SIZE - 1) or col in (0, SIZE - 1):
+        return False
+    special_capture = ki == CENTER or CENTER in NB[ki]
+    for target in NB[ki]:
+        if state[target] != EMPTY:
+            continue
+        # 【便宜的预筛】只有落在王旁边、补齐夹击或包围的位置才可能一步捕王。
+        if special_capture:
+            if any(state[q] not in (ATTACKER, CASTLE) for q in NB[ki] if q != target):
+                continue
+        elif state[2 * ki - target] != ATTACKER:
+            continue
+        # 从落点反向找能直达这里的攻子，空王座可穿过，其他棋子阻挡。
+        for line in RAYS[target]:
+            for source in line:
+                piece = state[source]
+                if piece == ATTACKER:
+                    # 【复用规则】最终由现有吃子模拟确认，避免另写一套捕王结算。
+                    _child, king_alive = apply_move(state, (source, target), ATTACKER)
+                    if not king_alive:
+                        return True
+                if piece not in (EMPTY, CASTLE):
+                    break
+    return False
+
+
 def king_on_edge(state):
     for i, ch in enumerate(state):
         if ch == KING:

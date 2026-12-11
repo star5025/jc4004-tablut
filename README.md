@@ -13,7 +13,7 @@ from the seven modules under `src/` and is never edited by hand.
 | Board | 9×9, four attackers per corner, king and eight defenders in the centre |
 | Rules authority | `Tablut.py`, the official referee, imported and never modified |
 | Search | negamax + alpha-beta, move-only transposition table, killer and history ordering, iterative deepening |
-| Evaluation | six board features, eight weights, one scoring entry point |
+| Evaluation | seven board features, ten weights, side-to-move tactical bonus |
 | Code size | 691 lines / 23 tracked files / ~134 KB repository |
 | Reference performance | ≈260k nodes/s, depth 4–5 within a 1.6 s per-move budget |
 
@@ -79,7 +79,7 @@ jc4004-tablut/
 
 Board size, the five cell codes (`. A D K X`), the four directions in the referee's order,
 and the search limits: 60 s per game, 6 s held in reserve, depth ceiling 6, 1.2M node cap,
-120k transposition-table entries. The eight evaluation weights live here so that an offline
+120k transposition-table entries. The ten evaluation weights live here so that an offline
 fitting run can replace one block and leave the rest of the engine untouched.
 
 ### `10_board.py` — representation and hash
@@ -121,11 +121,22 @@ fewer than two attackers → defender wins. `WIN - ply` makes a faster win score
 
 ### `30_eval.py` — static score
 
-`features()` returns a fixed six-tuple: king's distance to the nearest edge, attackers
+`features()` returns a fixed seven-tuple: king's distance to the nearest edge, attackers
 adjacent to the king, attackers on the second ring, king mobility, defenders adjacent to
-the king, and clear lanes from the king to an edge. `evaluate()` combines them with the
-weights, adds the two piece counts, and flips the sign for the defender. That flip is the
-only place where the two sides are treated differently in evaluation.
+the king, clear lanes from the king to an edge, and an immediate king-capture indicator.
+`can_capture_king()` filters possible landing squares adjacent to the king and confirms
+captures with the existing move simulator, including throne-specific capture rules.
+Clear lanes identify legal one-move escapes for a king still inside the board.
+`evaluate()` combines the features with piece counts, converts to the moving side's
+perspective, and rewards that side's immediate capture or escape opportunity.
+
+The new capture-threat weight (400) and immediate-win-opportunity bonus (3000) are
+provisional manual values. TODO comments in `src/00_header.py` call for calibration
+against varied opponents in both roles under the 60-second budget, followed by
+independent validation. Terminal wins are still checked first by the search. These
+features measure immediate opportunities, while blocking replies and deeper escape
+or encirclement plans remain work for search and future evaluation improvements.
+Run `python tools/test_eval_tactics.py` for tactical regression checks.
 
 The ordering of the tuple is a contract: append at the end, never insert in the middle.
 
@@ -198,9 +209,9 @@ referee → Player.play_attacker / play_defender
         → state_to_move → [[from_r, from_c], [to_r, to_c]]
 ```
 
-Attack and defence share the whole path. They differ in three places only: which pieces
-`gen_moves` starts rays from, which piece set counts as the enemy during ordering, and the
-sign at the end of `evaluate`. One search, one evaluation, two roles — so a change made for
+Attack and defence share the search. Move generation, capture rules and ordering use
+their respective piece roles. Evaluation uses an attacker-based positional score and
+a side-to-move bonus for immediate winning opportunities. A change made for
 one side is measured on both.
 
 ---

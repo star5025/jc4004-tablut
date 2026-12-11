@@ -48,8 +48,8 @@ NODE_LIMIT = 1200000  # hard node cap per search, only guards against a runaway
 TT_LIMIT = 120000     # transposition table entry cap; cleared when exceeded
 
 # Evaluation weights, attacker's point of view (positive favours the attacker).
-# The order matches the feature tuple in 30_eval one to one. Change numbers, never
-# the order; an offline fitting run replaces this block and nothing else.
+# Feature extraction is in 30_eval; piece counts and side-to-move also affect scoring.
+# An offline fitting run can replace weight values after independent validation.
 W_EDGE = 90        # king's distance to its nearest edge
 W_RING1 = 130      # attackers adjacent to the king
 W_RING2 = 40       # attackers on the second ring
@@ -58,3 +58,8 @@ W_NA = 10          # number of attackers
 W_ND = 10          # number of defenders
 W_SUPP = 60        # defenders adjacent to the king (favours the defender)
 W_LANE = 200       # clear lanes from the king to an edge (favours the defender)
+
+# TODO：以下是人工初值。完成定向测试后，用正式60秒预算、交换攻守的独立对局校准。
+# 比较棋力与搜索深度，再决定是否采用自动调参结果；已结束的胜负仍由 terminal_value 判定。
+W_CAPTURE_THREAT = 400  # 攻方存在一步合法捕王招的潜在威胁
+W_WIN_NEXT_MOVE = 3000  # 当前走子方有一步获胜机会时的紧迫性，低于终局 WIN
