@@ -1,5 +1,7 @@
 # JC4004 Tablut — team 28 bot
 
+[中文说明](README-zh.md)
+
 A Tablut engine for the 9×9 tafl board used in the JC4004 group assignment. Rules are
 written as ordinary conditional clauses over a flat board representation; play is decided
 by an iterative-deepening alpha-beta search with a transposition table. Standard library
